@@ -1,6 +1,8 @@
 'use client'
 
 import Image from 'next/image'
+import { useRouter } from 'next/navigation'
+import { isAdminEmail } from '@/lib/admin'
 
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -35,6 +37,7 @@ type Toast = { id: number; text: string; error?: boolean }
 
 export default function Dashboard() {
   const supabase = useMemo(() => createClient(), [])
+  const router = useRouter()
   const [user, setUser] = useState<{ id: string; email?: string } | null>(null)
   const [loading, setLoading] = useState(true)
   const [transactions, setTransactions] = useState<Transaction[]>([])
@@ -410,6 +413,7 @@ export default function Dashboard() {
                   <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
                   <div className="absolute right-0 mt-2 w-60 z-20 rounded-2xl border border-line bg-card shadow-xl p-1.5 animate-fade-up">
                     <div className="px-3 py-2 text-xs text-muted truncate border-b border-line mb-1">{user?.email}</div>
+                    {isAdminEmail(user?.email) && <MenuItem icon={<ShieldCheck className="w-4 h-4" />} onClick={() => { router.push('/admin') }}>Super Admin</MenuItem>}
                     <MenuItem icon={<Download className="w-4 h-4" />} onClick={handleExport}>{t.export}</MenuItem>
                     <MenuItem icon={<HandCoins className="w-4 h-4" />} onClick={() => { setMenuOpen(false); setZakatModal(true) }}>{t.zakat}</MenuItem>
                     <MenuItem icon={<Languages className="w-4 h-4" />} onClick={() => { setMenuOpen(false); toggleLang() }}>{lang === 'bn' ? 'English' : 'বাংলা'}</MenuItem>
