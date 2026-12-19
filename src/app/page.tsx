@@ -386,7 +386,7 @@ export default function Dashboard() {
             <div className="min-w-0">
               <span className="block font-bold text-lg leading-tight truncate">{t.appTitle}</span>
               <span className="flex items-center gap-1 text-[11px] text-brand font-medium">
-                <ShieldCheck className="w-3 h-3" /> Secure
+                <ShieldCheck className="w-3 h-3" /> {t.secureShort}
               </span>
             </div>
           </div>
