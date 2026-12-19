@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 
-const PUBLIC_PATHS = ['/auth', '/auth/update-password']
+const PUBLIC_PATHS = ['/auth', '/auth/update-password', '/auth/callback']
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request })
