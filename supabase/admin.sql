@@ -31,5 +31,7 @@ as $$
   where public.is_admin()
   order by u.created_at desc
 $$;
+revoke all on function public.is_admin() from anon, public;
+grant execute on function public.is_admin() to authenticated;
 revoke all on function public.admin_list_users() from anon, public;
 grant execute on function public.admin_list_users() to authenticated;
