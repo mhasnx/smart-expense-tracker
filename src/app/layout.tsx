@@ -19,8 +19,12 @@ const bangla = Hind_Siliguri({
 });
 
 export const metadata: Metadata = {
-  title: "আমার হিসাব — Smart Expense Tracker",
-  description: "আয়-ব্যয়ের সহজ, নিরাপদ হিসাব। Smart personal finance tracker for Bangladesh.",
+  metadataBase: new URL("https://smart-expense-tracker-hazel-six.vercel.app"),
+  title: "Amar Hisab",
+  description: "Amar Hisab — আয়-ব্যয়ের সহজ, নিরাপদ হিসাব। Smart personal finance tracker for Bangladesh.",
+  applicationName: "Amar Hisab",
+  icons: { icon: "/logo.png", apple: "/logo.png" },
+  openGraph: { title: "Amar Hisab", description: "Amar Hisab — আয়-ব্যয়ের সহজ, নিরাপদ হিসাব।", images: ["/logo.png"] },
   robots: { index: false, follow: false },
 };
 
