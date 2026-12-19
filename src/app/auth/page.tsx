@@ -17,7 +17,7 @@ const LOCK_KEY = 'ah-login-lock'
 
 const T = {
   bn: {
-    title: 'Amar Hisab',
+    title: 'আমার হিসাব',
     tagline: 'আয়-ব্যয়ের সহজ ও নিরাপদ হিসাব',
     login: 'লগইন', signup: 'অ্যাকাউন্ট খুলুন',
     email: 'ইমেইল', password: 'পাসওয়ার্ড', confirm: 'পাসওয়ার্ড আবার লিখুন',
