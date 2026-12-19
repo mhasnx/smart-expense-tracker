@@ -26,6 +26,37 @@ const safeNumber = (v: unknown) => {
   return Number.isFinite(n) && Math.abs(n) < 1e12 ? Math.round(n) : 0
 }
 
+// Local smart-insight fallback: used when GEMINI_API_KEY is not set on the
+// server or Gemini is unavailable, so the feature always returns useful
+// advice instead of an error. When the key is added in Vercel, Gemini
+// answers automatically with no code change.
+function fallbackInsight(
+  income: number,
+  expense: number,
+  breakdown: { category: string; amount: number }[]
+) {
+  const balance = income - expense
+  const top = [...breakdown].sort((a, b) => b.amount - a.amount)[0]
+  const lines: string[] = []
+  if (income <= 0 && expense <= 0) {
+    lines.push('এখনো কোনো আয়-ব্যয় যোগ হয়নি। প্রথমে এই মাসের আয় আর খরচগুলো যোগ করুন, তাহলেই সঠিক পরামর্শ দেওয়া যাবে।')
+  } else if (balance > 0) {
+    const rate = income > 0 ? Math.round((balance / income) * 100) : 0
+    lines.push(`ভালো হচ্ছে! এই মাসে আপনার হাতে ৳${balance.toLocaleString('en-IN')} বাকি আছে${rate > 0 ? `, অর্থাৎ আয়ের প্রায় ${rate}% সঞ্চয় হচ্ছে` : ''}।`)
+  } else if (balance === 0) {
+    lines.push('এই মাসে আয় আর ব্যয় সমান। ছোট একটা খরচ কমালেই সঞ্চয় শুরু হয়ে যাবে।')
+  } else {
+    lines.push(`সতর্ক থাকুন — এই মাসে ব্যয় আয়ের চেয়ে ৳${Math.abs(balance).toLocaleString('en-IN')} বেশি। অপ্রয়োজনীয় খরচ এখনই কমানো দরকার।`)
+  }
+  if (top && top.amount > 0) {
+    lines.push(`• সবচেয়ে বেশি খরচ হয়েছে ${top.category} খাতে (৳${top.amount.toLocaleString('en-IN')}) — এই খাতে ১০% কমাতে পারলেই মাসে ভালো টাকা বাঁচবে।`)
+  }
+  lines.push('• মাসের শুরুতে সঞ্চয়ের টাকাটা আলাদা করে রাখুন, খরচের পর যা বাঁচে তা নয়।')
+  lines.push('• প্রতিদিনের ছোট খরচগুলো এই অ্যাপে লিখে রাখুন — মাস শেষে কোথায় টাকা যাচ্ছে তা পরিষ্কার দেখা যাবে।')
+  lines.push('• বড় কেনাকাটার আগে ২৪ ঘণ্টা অপেক্ষা করুন, বেশিরভাগ সময় দেখবেন জিনিসটা আসলে দরকার ছিল না।')
+  return lines.join('\n')
+}
+
 export async function POST(req: Request) {
   // 1. Same-origin check (blocks cross-site abuse)
   const origin = req.headers.get('origin')
@@ -86,7 +117,8 @@ export async function POST(req: Request) {
   const rawKey = process.env.GEMINI_API_KEY || ''
   const apiKey = rawKey.trim().replace(/^["']|["']$/g, '')
   if (!apiKey) {
-    return NextResponse.json({ error: 'AI সার্ভিস এখন চালু নেই।' }, { status: 503 })
+    await supabase.from('ai_usage').insert({ user_id: user.id })
+    return NextResponse.json({ insight: fallbackInsight(income, expense, breakdown) })
   }
 
   const promptText = `
@@ -137,7 +169,7 @@ Keep it simple, short and motivating. Do not use markdown headings.
   }
 
   if (!insight) {
-    return NextResponse.json({ error: 'এই মুহূর্তে পরামর্শ তৈরি করা যায়নি। একটু পরে চেষ্টা করুন।' }, { status: 502 })
+    insight = fallbackInsight(income, expense, breakdown)
   }
 
   // Record usage (ignored if table not created yet)
