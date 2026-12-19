@@ -2,7 +2,7 @@ export type Lang = 'bn' | 'en'
 
 export const TRANSLATIONS = {
   bn: {
-    appTitle: 'Amar Hisab',
+    appTitle: 'আমার হিসাব', secureShort: 'নিরাপদ',
     morning: 'শুভ সকাল', afternoon: 'শুভ দুপুর', evening: 'শুভ সন্ধ্যা', night: 'শুভ রাত্রি',
     greetingSub: 'এই মাসের আর্থিক অবস্থা এক নজরে।',
     availableBalance: 'এই মাসের ব্যালেন্স',
@@ -35,7 +35,7 @@ export const TRANSLATIONS = {
     home: 'হোম', insights: 'পরামর্শ',
   },
   en: {
-    appTitle: 'Amar Hisab',
+    appTitle: 'Amar Hisab', secureShort: 'Secure',
     morning: 'Good morning', afternoon: 'Good afternoon', evening: 'Good evening', night: 'Good night',
     greetingSub: "Here's your month at a glance.",
     availableBalance: 'Balance this month',
