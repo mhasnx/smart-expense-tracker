@@ -11,7 +11,7 @@ type Tx = {
   id: string; user_id: string; amount: number; type: string
   date: string; description: string | null; payment_method: string | null; created_at: string
 }
-type AdminUser = { id: string; email: string; created_at: string; last_sign_in_at: string | null; email_confirmed: boolean }
+type AdminUser = { id: string; email: string; phone: string | null; created_at: string; last_sign_in_at: string | null; email_confirmed: boolean }
 
 const fmt = (n: number) => '৳' + Math.round(n).toLocaleString('en-IN')
 
@@ -22,6 +22,7 @@ export default function AdminPage() {
   const [txs, setTxs] = useState<Tx[]>([])
   const [aiCount, setAiCount] = useState(0)
   const [query, setQuery] = useState('')
+  const [userQuery, setUserQuery] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
   const [edit, setEdit] = useState<Tx | null>(null)
   const [saving, setSaving] = useState(false)
@@ -54,6 +55,43 @@ export default function AdminPage() {
     (id: string) => users.find((u) => u.id === id)?.email ?? id.slice(0, 8) + '…',
     [users],
   )
+  const txCount = useCallback((id: string) => txs.filter((t) => t.user_id === id).length, [txs])
+  const userBalance = useCallback((id: string) => txs.filter((t) => t.user_id === id)
+    .reduce((s, t) => s + (t.type === 'income' ? Number(t.amount) : -Number(t.amount)), 0), [txs])
+  const shownUsers = useMemo(() => {
+    const q = userQuery.trim().toLowerCase()
+    return q ? users.filter((u) => u.email.toLowerCase().includes(q) || (u.phone ?? '').includes(q)) : users
+  }, [users, userQuery])
+
+  const deleteUser = async (u: AdminUser) => {
+    if (!window.confirm(`Delete account ${u.email}?\nAll their transactions will also be deleted. This cannot be undone.`)) return
+    if (!window.confirm(`Sure? ${u.email} account permanently delete hobe.`)) return
+    const supabase = createClient()
+    const { data, error } = await supabase.rpc('admin_delete_user', { target_id: u.id })
+    if (error || !data) { setMsg('Delete failed: ' + (error?.message ?? 'not allowed')); return }
+    setMsg(`Account deleted: ${u.email}`)
+    await load()
+  }
+
+  const sendReset = async (u: AdminUser) => {
+    const supabase = createClient()
+    const { error } = await supabase.auth.resetPasswordForEmail(u.email, {
+      redirectTo: `${window.location.origin}/auth/update-password`,
+    })
+    setMsg(error ? 'Reset email failed: ' + error.message : `Password reset link sent to ${u.email}`)
+  }
+
+  const exportCsv = () => {
+    const rows = [['user_email', 'date', 'type', 'description', 'payment_method', 'amount'],
+      ...txs.map((t) => [userEmail(t.user_id), t.date, t.type, t.description ?? '', t.payment_method ?? '', String(t.amount)])]
+    const csv = rows.map((r) => r.map((c) => `"${String(c).replaceAll('"', '""')}"`).join(',')).join('\n')
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
+    a.download = 'amar-hisab-all-transactions.csv'
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return txs
@@ -131,18 +169,35 @@ export default function AdminPage() {
         </section>
 
         <section className="bg-card border border-line rounded-3xl p-5">
-          <h2 className="font-bold mb-3">Users ({users.length})</h2>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+            <h2 className="font-bold">Users ({shownUsers.length})</h2>
+            <div className="flex gap-2">
+              <input value={userQuery} onChange={(e) => setUserQuery(e.target.value)} placeholder="Search email / mobile…"
+                className="bg-card-2 border border-line rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+              <button onClick={exportCsv} className="px-4 py-2.5 rounded-xl bg-card-2 border border-line text-sm font-semibold">Export CSV</button>
+            </div>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="text-left text-muted text-xs border-b border-line">
-                <th className="py-2 pr-3">Email</th><th className="py-2 pr-3">Joined</th><th className="py-2 pr-3">Last login</th><th className="py-2">Verified</th>
+                <th className="py-2 pr-3">Email</th><th className="py-2 pr-3">Mobile</th><th className="py-2 pr-3">Joined</th><th className="py-2 pr-3">Last login</th><th className="py-2 pr-3">Verified</th><th className="py-2 pr-3">Tx</th><th className="py-2 pr-3">Balance</th><th className="py-2">Action</th>
               </tr></thead>
-              <tbody>{users.map((u) => (
+              <tbody>{shownUsers.map((u) => (
                 <tr key={u.id} className="border-b border-line/60">
                   <td className="py-2 pr-3 font-medium">{u.email}</td>
+                  <td className="py-2 pr-3 text-muted">{u.phone ?? '—'}</td>
                   <td className="py-2 pr-3 text-muted">{u.created_at?.slice(0, 10)}</td>
                   <td className="py-2 pr-3 text-muted">{u.last_sign_in_at?.slice(0, 10) ?? '—'}</td>
-                  <td className="py-2">{u.email_confirmed ? '✓' : '—'}</td>
+                  <td className="py-2 pr-3">{u.email_confirmed ? '✓' : '—'}</td>
+                  <td className="py-2 pr-3 text-muted">{txCount(u.id)}</td>
+                  <td className="py-2 pr-3 font-semibold">{fmt(userBalance(u.id))}</td>
+                  <td className="py-2 whitespace-nowrap">
+                    <button onClick={() => setQuery(u.email)} className="text-brand font-semibold mr-3">View tx</button>
+                    <button onClick={() => sendReset(u)} className="text-muted font-semibold mr-3">Reset pw</button>
+                    {u.email.toLowerCase() !== email.toLowerCase() && (
+                      <button onClick={() => deleteUser(u)} className="text-danger font-semibold">Delete</button>
+                    )}
+                  </td>
                 </tr>))}
               </tbody>
             </table>
