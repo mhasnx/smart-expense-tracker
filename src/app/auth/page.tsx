@@ -7,7 +7,7 @@ import { useLang, useStorage, writeStorage } from '@/lib/prefs'
 import { checkPassword, friendlyAuthError } from '@/lib/security'
 import PasswordField from '@/components/PasswordField'
 import PasswordStrength from '@/components/PasswordStrength'
-import { ArrowRight, ShieldCheck, Mail, Languages, Sparkles, PieChart, Smartphone, Loader2 } from 'lucide-react'
+import { ArrowRight, ShieldCheck, Mail, Languages, Sparkles, PieChart, Smartphone, Loader2, Phone } from 'lucide-react'
 
 type Mode = 'login' | 'signup' | 'forgot'
 
@@ -25,12 +25,13 @@ const T = {
     forgot: 'পাসওয়ার্ড ভুলে গেছেন?', back: '← লগইনে ফিরে যান',
     forgotTitle: 'পাসওয়ার্ড রিসেট', forgotSub: 'আপনার ইমেইলে একটি রিসেট লিংক পাঠানো হবে।',
     mismatch: 'দুইটি পাসওয়ার্ড মিলছে না।', weak: 'পাসওয়ার্ড যথেষ্ট শক্তিশালী নয়।',
-    created: 'অ্যাকাউন্ট তৈরি হয়েছে! ইমেইল ভেরিফাই করে লগইন করুন।',
+    created: 'অ্যাকাউন্ট তৈরি হয়েছে! এখন লগইন করুন।',
     resetSent: 'ইমেইলটি নিবন্ধিত থাকলে একটি রিসেট লিংক পাঠানো হয়েছে।',
     locked: (s: number) => `অনেকবার ভুল চেষ্টা। ${s} সেকেন্ড পর আবার চেষ্টা করুন।`,
     secure: 'ব্যাংক-গ্রেড এনক্রিপশন • শুধু আপনিই আপনার ডেটা দেখতে পারবেন',
     f1: 'এক ট্যাপে খরচ লিখুন', f2: 'চার্টে মাসিক বিশ্লেষণ', f3: 'AI সঞ্চয় পরামর্শ',
     google: 'Google দিয়ে চালিয়ে যান', or: 'অথবা',
+    phone: 'মোবাইল নম্বর', phoneBad: 'সঠিক মোবাইল নম্বর দিন (যেমন: 01XXXXXXXXX)।',
   },
   en: {
     title: 'Amar Hisab',
@@ -41,12 +42,13 @@ const T = {
     forgot: 'Forgot password?', back: '← Back to login',
     forgotTitle: 'Reset password', forgotSub: "We'll email you a reset link.",
     mismatch: 'Passwords do not match.', weak: 'Password is not strong enough.',
-    created: 'Account created! Verify your email, then log in.',
+    created: 'Account created! Now log in.',
     resetSent: 'If that email is registered, a reset link has been sent.',
     locked: (s: number) => `Too many failed attempts. Try again in ${s}s.`,
     secure: 'Encrypted • Only you can see your data',
     f1: 'Log expenses in one tap', f2: 'Monthly charts', f3: 'AI saving tips',
     google: 'Continue with Google', or: 'or',
+    phone: 'Mobile number', phoneBad: 'Enter a valid mobile number (e.g. 01XXXXXXXXX).',
   },
 }
 
@@ -54,6 +56,7 @@ export default function AuthPage() {
   const [mode, setMode] = useState<Mode>('login')
   const [lang, toggleLang] = useLang()
   const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [loading, setLoading] = useState(false)
@@ -112,7 +115,11 @@ export default function AuthPage() {
 
     const cleanEmail = email.trim().toLowerCase()
 
+    const cleanPhone = phone.replace(/[\s-]/g, '').replace(/^\+880/, '0').replace(/^880/, '0')
     if (mode === 'signup') {
+      if (!/^01[3-9]\d{8}$/.test(cleanPhone)) {
+        setIsError(true); setMessage(t.phoneBad); return
+      }
       if (!checkPassword(password).ok) {
         setIsError(true); setMessage(t.weak); return
       }
@@ -141,7 +148,7 @@ export default function AuthPage() {
         const { error } = await supabase.auth.signUp({
           email: cleanEmail,
           password,
-          options: { emailRedirectTo: `${window.location.origin}/` },
+          options: { emailRedirectTo: `${window.location.origin}/`, data: { phone: '+88' + cleanPhone } },
         })
         if (error) throw error
         // Same message whether or not the email already exists (no account enumeration)
@@ -276,6 +283,27 @@ export default function AuthPage() {
                   />
                 </div>
               </div>
+
+              {mode === 'signup' && (
+                <div>
+                  <label htmlFor="phone" className="block text-xs font-semibold text-muted mb-1.5">{t.phone}</label>
+                  <div className="relative">
+                    <Phone className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="phone"
+                      type="tel"
+                      required
+                      maxLength={14}
+                      autoComplete="tel"
+                      inputMode="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="01XXXXXXXXX"
+                      className="w-full bg-card-2 border border-line rounded-xl pl-9 pr-4 py-3 text-sm text-ink placeholder:text-muted/60 focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 transition"
+                    />
+                  </div>
+                </div>
+              )}
 
               {mode !== 'forgot' && (
                 <PasswordField
