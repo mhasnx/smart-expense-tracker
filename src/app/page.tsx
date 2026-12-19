@@ -1,5 +1,7 @@
 'use client'
 
+import Image from 'next/image'
+
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react'
 import { createClient } from '@/lib/supabase'
 import { csvCell } from '@/lib/security'
@@ -363,7 +365,7 @@ export default function Dashboard() {
   if (loading) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-surface">
-        <div className="h-12 w-12 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center text-white font-black text-xl animate-pulse">৳</div>
+        <Image src="/logo.png" alt="Amar Hisab logo" width={48} height={48} className="h-12 w-12 rounded-2xl animate-pulse" priority />
         <span className="text-sm font-medium text-muted">{t.loading}</span>
       </div>
     )
@@ -380,7 +382,7 @@ export default function Dashboard() {
       <header className="sticky top-0 z-30 bg-surface/80 backdrop-blur-xl border-b border-line">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="h-10 w-10 shrink-0 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center text-white font-black text-xl shadow-lg shadow-emerald-500/25">৳</div>
+            <Image src="/logo.png" alt="Amar Hisab logo" width={40} height={40} className="h-10 w-10 shrink-0 rounded-2xl shadow-lg shadow-emerald-500/25" priority />
             <div className="min-w-0">
               <span className="block font-bold text-lg leading-tight truncate">{t.appTitle}</span>
               <span className="flex items-center gap-1 text-[11px] text-brand font-medium">
@@ -681,7 +683,7 @@ export default function Dashboard() {
       <footer className="max-w-6xl mx-auto px-4 mt-12 py-6 border-t border-line flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted">
         <div className="flex items-center gap-1.5"><ShieldCheck className="w-3.5 h-3.5 text-brand" /> {t.secure}</div>
         <div className="flex items-center gap-2">
-          <span>© {new Date().getFullYear()} Amar Hishab · Developed by <strong className="text-brand">Mahmudul Hassan Masum</strong></span>
+          <span>© {new Date().getFullYear()} Amar Hisab · Developed by <strong className="text-brand">Mahmudul Hassan Masum</strong></span>
           <a href="https://www.facebook.com/mhmasum.ptec" target="_blank" rel="noopener noreferrer" className="px-2.5 py-1 rounded-lg border border-line hover:border-[#1877F2] hover:text-[#1877F2] transition font-medium">
             Facebook
           </a>
