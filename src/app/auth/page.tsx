@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Image from 'next/image'
 import { createClient } from '@/lib/supabase'
 import { useLang, useStorage, writeStorage } from '@/lib/prefs'
 import { checkPassword, friendlyAuthError } from '@/lib/security'
@@ -16,7 +17,7 @@ const LOCK_KEY = 'ah-login-lock'
 
 const T = {
   bn: {
-    title: 'আমার হিসাব',
+    title: 'Amar Hisab',
     tagline: 'আয়-ব্যয়ের সহজ ও নিরাপদ হিসাব',
     login: 'লগইন', signup: 'অ্যাকাউন্ট খুলুন',
     email: 'ইমেইল', password: 'পাসওয়ার্ড', confirm: 'পাসওয়ার্ড আবার লিখুন',
@@ -32,7 +33,7 @@ const T = {
     google: 'Google দিয়ে চালিয়ে যান', or: 'অথবা',
   },
   en: {
-    title: 'Amar Hishab',
+    title: 'Amar Hisab',
     tagline: 'Simple, secure money tracking',
     login: 'Login', signup: 'Sign up',
     email: 'Email', password: 'Password', confirm: 'Confirm password',
@@ -185,7 +186,7 @@ export default function AuthPage() {
       <aside className="hidden lg:flex relative overflow-hidden bg-gradient-to-br from-emerald-600 via-teal-700 to-slate-950 text-white p-12 flex-col justify-between">
         <div className="absolute -top-24 -right-24 w-96 h-96 bg-emerald-300/20 rounded-full blur-3xl" />
         <div className="relative flex items-center gap-3">
-          <div className="h-11 w-11 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center font-black text-2xl">৳</div>
+          <Image src="/logo.png" alt="Amar Hisab logo" width={44} height={44} className="h-11 w-11 rounded-2xl" priority />
           <span className="text-xl font-bold">{t.title}</span>
         </div>
         <div className="relative space-y-6">
@@ -215,7 +216,7 @@ export default function AuthPage() {
           </div>
 
           <div className="lg:hidden flex flex-col items-center mb-8 text-center">
-            <div className="h-14 w-14 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center text-white font-black text-2xl shadow-lg shadow-emerald-500/30 mb-3">৳</div>
+            <Image src="/logo.png" alt="Amar Hisab logo" width={56} height={56} className="h-14 w-14 rounded-2xl shadow-lg shadow-emerald-500/30 mb-3" priority />
             <h1 className="text-2xl font-bold text-ink">{t.title}</h1>
             <p className="text-sm text-muted mt-1">{t.tagline}</p>
           </div>
