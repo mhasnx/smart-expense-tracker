@@ -15,7 +15,7 @@ import {
 import {
   ArrowUpRight, ArrowDownRight, Plus, Minus, Trash2, Moon, Sun, Sparkles, LogOut,
   CheckCircle2, AlertCircle, Home, X, Languages, Download, ChevronLeft, ChevronRight,
-  Search, Wallet, TrendingUp, CalendarDays, ShieldCheck, Loader2, MoreVertical, HandCoins,
+  Search, Wallet, TrendingUp, CalendarDays, ShieldCheck, Loader2, MoreVertical, HandCoins, Pencil, Phone,
 } from 'lucide-react'
 import {
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, PieChart, Pie, Cell,
@@ -38,7 +38,10 @@ type Toast = { id: number; text: string; error?: boolean }
 export default function Dashboard() {
   const supabase = useMemo(() => createClient(), [])
   const router = useRouter()
-  const [user, setUser] = useState<{ id: string; email?: string } | null>(null)
+  const [user, setUser] = useState<{ id: string; email?: string; phone?: string } | null>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [phoneModal, setPhoneModal] = useState(false)
+  const [phoneInput, setPhoneInput] = useState('')
   const [loading, setLoading] = useState(true)
   const [transactions, setTransactions] = useState<Transaction[]>([])
 
@@ -92,6 +95,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     let active = true
+    let cleanupFocus: (() => void) | undefined
     ;(async () => {
       // getUser() validates the session with the server
       const { data: { user: u } } = await supabase.auth.getUser()
@@ -100,16 +104,29 @@ export default function Dashboard() {
         return
       }
       if (!active) return
-      setUser({ id: u.id, email: u.email })
-      const { data, error } = await supabase
-        .from('transactions')
-        .select('id,user_id,amount,type,date,description,payment_method,created_at')
-        .order('date', { ascending: false })
-        .order('created_at', { ascending: false })
-        .limit(5000)
+      setUser({ id: u.id, email: u.email, phone: (u.user_metadata?.phone as string) || '' })
+      // Always scope to own rows: the admin RLS policy can read every user's
+      // transactions, which must never leak into the admin's own dashboard.
+      const loadTx = async () => {
+        const { data, error } = await supabase
+          .from('transactions')
+          .select('id,user_id,amount,type,date,description,payment_method,created_at')
+          .eq('user_id', u.id)
+          .order('date', { ascending: false })
+          .order('created_at', { ascending: false })
+          .limit(5000)
+        if (active && !error && data) setTransactions(data as Transaction[])
+      }
+      await loadTx()
       if (!active) return
-      if (!error && data) setTransactions(data as Transaction[])
       setLoading(false)
+      const onFocus = () => { if (document.visibilityState === 'visible') loadTx() }
+      window.addEventListener('focus', onFocus)
+      document.addEventListener('visibilitychange', onFocus)
+      cleanupFocus = () => {
+        window.removeEventListener('focus', onFocus)
+        document.removeEventListener('visibilitychange', onFocus)
+      }
     })()
 
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
@@ -117,6 +134,7 @@ export default function Dashboard() {
     })
     return () => {
       active = false
+      cleanupFocus?.()
       sub.subscription.unsubscribe()
     }
   }, [supabase])
@@ -138,6 +156,7 @@ export default function Dashboard() {
   }, [handleLogout, t.idle])
 
   const openAdd = useCallback((type: 'expense' | 'income') => {
+    setEditingId(null)
     setModalType(type)
     setCategory(type === 'expense' ? 'Food' : 'Salary')
     setTxDate(localDate())
@@ -145,6 +164,27 @@ export default function Dashboard() {
     setNote('')
     setTxModal(true)
   }, [])
+
+  const openEdit = useCallback((tx: Transaction) => {
+    setEditingId(tx.id)
+    setModalType(tx.type)
+    setCategory(CATEGORIES.some((c) => c.key === catKeyOf(tx)) ? catKeyOf(tx) : 'Other')
+    setAmount(String(tx.amount))
+    setNote(noteOf(tx))
+    setPaymentMethod(tx.payment_method || 'Cash')
+    setTxDate(tx.date)
+    setTxModal(true)
+  }, [])
+
+  const savePhone = async () => {
+    const clean = phoneInput.replace(/[\s-]/g, '').replace(/^\+880/, '0').replace(/^880/, '0')
+    if (!/^01[3-9]\d{8}$/.test(clean)) return toast(t.mobileBad, true)
+    const { error } = await supabase.auth.updateUser({ data: { phone: '+88' + clean } })
+    if (error) return toast(t.failed, true)
+    setUser((u) => (u ? { ...u, phone: '+88' + clean } : u))
+    setPhoneModal(false)
+    toast(t.mobileSaved)
+  }
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -178,28 +218,30 @@ export default function Dashboard() {
     const safeMethod = PAYMENT_METHODS.some((p) => p.value === paymentMethod) ? paymentMethod : 'Cash'
     const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(txDate) ? txDate : localDate()
 
+    const fields = {
+      amount: numericAmount,
+      type: modalType,
+      description: cleanNote ? `${safeCategory} (${cleanNote})` : safeCategory,
+      date: safeDate,
+      payment_method: safeMethod,
+    }
     setSubmitting(true)
-    const { data, error } = await supabase
-      .from('transactions')
-      .insert([{
-        user_id: user.id,
-        amount: numericAmount,
-        type: modalType,
-        description: cleanNote ? `${safeCategory} (${cleanNote})` : safeCategory,
-        date: safeDate,
-        payment_method: safeMethod,
-      }])
-      .select('id,user_id,amount,type,date,description,payment_method,created_at')
-      .single()
+    const { data, error } = editingId
+      ? await supabase.from('transactions').update(fields).eq('id', editingId).eq('user_id', user.id)
+          .select('id,user_id,amount,type,date,description,payment_method,created_at').single()
+      : await supabase.from('transactions').insert([{ user_id: user.id, ...fields }])
+          .select('id,user_id,amount,type,date,description,payment_method,created_at').single()
     setSubmitting(false)
 
     if (error || !data) {
       toast(t.failed, true)
       return
     }
-    setTransactions((prev) => [data as Transaction, ...prev].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)))
+    setTransactions((prev) => [data as Transaction, ...prev.filter((x) => x.id !== (data as Transaction).id)]
+      .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)))
     setTxModal(false)
-    toast(t.saved)
+    setEditingId(null)
+    toast(editingId ? t.updated : t.saved)
   }
 
   const confirmDelete = async () => {
@@ -338,7 +380,7 @@ export default function Dashboard() {
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
         body: JSON.stringify({
-          income, expense,
+          income, expense, lang,
           categoryBreakdown: categoryData.map((c) => ({ name: c.name, value: c.value })),
         }),
       })
@@ -398,7 +440,7 @@ export default function Dashboard() {
             <button onClick={() => setZakatModal(true)} className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-full border border-line bg-card hover:border-brand text-xs font-semibold transition">
               <HandCoins className="w-4 h-4 text-brand" /> {t.zakat}
             </button>
-            <button onClick={toggleLang} className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-full border border-line bg-card hover:border-brand text-xs font-semibold transition">
+            <button onClick={() => { setAiInsight(null); toggleLang() }} className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-full border border-line bg-card hover:border-brand text-xs font-semibold transition">
               <Languages className="w-4 h-4 text-brand" /> {lang === 'bn' ? 'EN' : 'বাংলা'}
             </button>
             <button onClick={toggleTheme} aria-label={t.theme} className="p-2.5 rounded-full border border-line bg-card hover:border-brand transition">
@@ -416,7 +458,8 @@ export default function Dashboard() {
                     {isAdminEmail(user?.email) && <MenuItem icon={<ShieldCheck className="w-4 h-4" />} onClick={() => { router.push('/admin') }}>Super Admin</MenuItem>}
                     <MenuItem icon={<Download className="w-4 h-4" />} onClick={handleExport}>{t.export}</MenuItem>
                     <MenuItem icon={<HandCoins className="w-4 h-4" />} onClick={() => { setMenuOpen(false); setZakatModal(true) }}>{t.zakat}</MenuItem>
-                    <MenuItem icon={<Languages className="w-4 h-4" />} onClick={() => { setMenuOpen(false); toggleLang() }}>{lang === 'bn' ? 'English' : 'বাংলা'}</MenuItem>
+                    <MenuItem icon={<Languages className="w-4 h-4" />} onClick={() => { setMenuOpen(false); setAiInsight(null); toggleLang() }}>{lang === 'bn' ? 'English' : 'বাংলা'}</MenuItem>
+                    <MenuItem icon={<Phone className="w-4 h-4" />} onClick={() => { setMenuOpen(false); setPhoneInput(user?.phone?.replace(/^\+88/, '') || ''); setPhoneModal(true) }}>{t.mobileMenu}{user?.phone ? ` · ${user.phone.replace(/^\+88/, '')}` : ''}</MenuItem>
                     <MenuItem icon={<LogOut className="w-4 h-4" />} danger onClick={() => handleLogout()}>{t.logout}</MenuItem>
                   </div>
                 </>
@@ -503,7 +546,7 @@ export default function Dashboard() {
                 <p className="text-xs text-muted">{t.aiSub}</p>
               </div>
             </div>
-            <button onClick={handleAskAI} disabled={aiLoading || scopedTx.length === 0} className="px-5 py-2.5 rounded-xl bg-ink text-surface font-semibold text-sm hover:opacity-90 active:scale-95 disabled:opacity-40 transition flex items-center gap-2 self-start sm:self-auto">
+            <button onClick={handleAskAI} disabled={aiLoading} className="px-5 py-2.5 rounded-xl bg-ink text-surface font-semibold text-sm hover:opacity-90 active:scale-95 disabled:opacity-40 transition flex items-center gap-2 self-start sm:self-auto">
               {aiLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
               {aiLoading ? t.aiLoading : t.aiBtn}
             </button>
@@ -652,7 +695,10 @@ export default function Dashboard() {
                             <span className={`text-sm font-bold tabular-nums ${tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
                               {tx.type === 'income' ? '+' : '−'}{formatBDT(Number(tx.amount))}
                             </span>
-                            <button onClick={() => setConfirmDeleteId(tx.id)} aria-label="Delete transaction" className="p-2 rounded-lg text-muted sm:opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-danger hover:bg-danger-soft transition">
+                            <button onClick={() => openEdit(tx)} aria-label="Edit transaction" className="p-2 rounded-lg text-muted hover:text-brand hover:bg-brand-soft transition">
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button onClick={() => setConfirmDeleteId(tx.id)} aria-label="Delete transaction" className="p-2 rounded-lg text-muted hover:text-danger hover:bg-danger-soft transition">
                               <Trash2 className="w-4 h-4" />
                             </button>
                           </div>
@@ -704,14 +750,14 @@ export default function Dashboard() {
           </button>
         </div>
         <NavBtn icon={<Sparkles className="w-5 h-5" />} label={t.insights} onClick={handleAskAI} />
-        <NavBtn icon={<Languages className="w-5 h-5" />} label={lang === 'bn' ? 'EN' : 'বাংলা'} onClick={toggleLang} />
+        <NavBtn icon={<Languages className="w-5 h-5" />} label={lang === 'bn' ? 'EN' : 'বাংলা'} onClick={() => { setAiInsight(null); toggleLang() }} />
       </nav>
 
       {/* ===== Add transaction modal ===== */}
       {txModal && (
         <Modal onClose={() => setTxModal(false)} sheet>
           <div className="flex items-center justify-between pb-3">
-            <h2 className="text-lg font-bold">{modalType === 'expense' ? t.modalAddExpense : t.modalAddIncome}</h2>
+            <h2 className="text-lg font-bold">{editingId ? (modalType === 'expense' ? t.modalEditExpense : t.modalEditIncome) : (modalType === 'expense' ? t.modalAddExpense : t.modalAddIncome)}</h2>
             <button onClick={() => setTxModal(false)} aria-label={t.cancel} className="p-1.5 rounded-full text-muted hover:text-ink hover:bg-card-2"><X className="w-5 h-5" /></button>
           </div>
 
@@ -811,7 +857,7 @@ export default function Dashboard() {
             <button onClick={() => setZakatModal(false)} aria-label={t.cancel} className="p-1.5 rounded-full text-muted hover:text-ink hover:bg-card-2"><X className="w-5 h-5" /></button>
           </div>
           <div className="space-y-3.5 text-sm">
-            <ZakatInput label={t.zakatAppBalance} value={formatBDT(Math.max(0, balance))} disabled />
+            <ZakatInput label={t.zakatAppBalance} value={balance < 0 ? `−${formatBDT(Math.abs(balance))}` : formatBDT(balance)} disabled />
             <ZakatInput label={t.zakatCash} value={liquidCash} onChange={setLiquidCash} />
             <ZakatInput label={t.zakatDebt} value={debtsDue} onChange={setDebtsDue} />
             <ZakatInput label={t.zakatNisab} value={nisab} onChange={setNisab} />
@@ -826,6 +872,24 @@ export default function Dashboard() {
               </div>
             </div>
             <p className="text-[11px] text-muted">{t.zakatNote}</p>
+          </div>
+        </Modal>
+      )}
+
+      {/* ===== Mobile number modal ===== */}
+      {phoneModal && (
+        <Modal onClose={() => setPhoneModal(false)} small>
+          <div className="space-y-3">
+            <div className="h-12 w-12 rounded-full bg-brand-soft text-brand flex items-center justify-center mx-auto"><Phone className="w-6 h-6" /></div>
+            <h2 className="font-bold text-center">{t.mobileTitle}</h2>
+            <p className="text-sm text-muted text-center">{t.mobileSub}</p>
+            <input type="tel" inputMode="tel" maxLength={14} placeholder="01XXXXXXXXX" value={phoneInput}
+              onChange={(e) => setPhoneInput(e.target.value)}
+              className="w-full rounded-xl border border-line bg-card-2 px-3.5 py-2.5 text-sm focus:outline-none focus:border-brand" />
+            <div className="flex gap-2 pt-1">
+              <button onClick={() => setPhoneModal(false)} className="flex-1 py-2.5 rounded-xl border border-line text-sm font-semibold text-muted hover:text-ink">{t.cancel}</button>
+              <button onClick={savePhone} className="flex-1 py-2.5 rounded-xl bg-brand text-white text-sm font-semibold">{t.save}</button>
+            </div>
           </div>
         </Modal>
       )}
