@@ -5,7 +5,8 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase'
 import { isAdminEmail } from '@/lib/admin'
-import { ArrowLeft, Loader2, Pencil, Search, ShieldCheck, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Loader2, Moon, Pencil, Search, ShieldCheck, Sun, Trash2, X } from 'lucide-react'
+import { useTheme } from '@/lib/prefs'
 
 type Tx = {
   id: string; user_id: string; amount: number; type: string
@@ -25,6 +26,11 @@ export default function AdminPage() {
   const [userQuery, setUserQuery] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
   const [edit, setEdit] = useState<Tx | null>(null)
+  const [isDark, toggleTheme] = useTheme()
+  const [confirmTx, setConfirmTx] = useState<Tx | null>(null)
+  const [confirmUser, setConfirmUser] = useState<AdminUser | null>(null)
+  const [confirmStep, setConfirmStep] = useState(1)
+  const [busy, setBusy] = useState(false)
   const [saving, setSaving] = useState(false)
 
   const load = useCallback(async () => {
@@ -40,6 +46,12 @@ export default function AdminPage() {
   }, [])
 
   useEffect(() => {
+    try {
+      const t = localStorage.getItem('ah-theme')
+      if (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.classList.add('dark')
+      } else if (t === 'light') document.documentElement.classList.remove('dark')
+    } catch {}
     ;(async () => {
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
@@ -60,14 +72,15 @@ export default function AdminPage() {
     .reduce((s, t) => s + (t.type === 'income' ? Number(t.amount) : -Number(t.amount)), 0), [txs])
   const shownUsers = useMemo(() => {
     const q = userQuery.trim().toLowerCase()
-    return q ? users.filter((u) => u.email.toLowerCase().includes(q) || (u.phone ?? '').includes(q)) : users
+    const digits = q.replace(/\D/g, '')
+    return q ? users.filter((u) => u.email.toLowerCase().includes(q) || (digits.length >= 3 && (u.phone ?? '').replace(/\D/g, '').includes(digits.replace(/^880/, '')))) : users
   }, [users, userQuery])
 
   const deleteUser = async (u: AdminUser) => {
-    if (!window.confirm(`Delete account ${u.email}?\nAll their transactions will also be deleted. This cannot be undone.`)) return
-    if (!window.confirm(`Sure? ${u.email} account permanently delete hobe.`)) return
+    setBusy(true)
     const supabase = createClient()
     const { data, error } = await supabase.rpc('admin_delete_user', { target_id: u.id })
+    setBusy(false); setConfirmUser(null); setConfirmStep(1)
     if (error || !data) { setMsg('Delete failed: ' + (error?.message ?? 'not allowed')); return }
     setMsg(`Account deleted: ${u.email}`)
     await load()
@@ -115,9 +128,10 @@ export default function AdminPage() {
     setEdit(null); setMsg('Saved ✓'); await load()
   }
   const remove = async (t: Tx) => {
-    if (!window.confirm(`Delete ${fmt(Number(t.amount))} (${t.description ?? t.type})?`)) return
+    setBusy(true)
     const supabase = createClient()
     const { error } = await supabase.from('transactions').delete().eq('id', t.id)
+    setBusy(false); setConfirmTx(null)
     if (error) { setMsg('Delete hoyni: ' + error.message); return }
     setMsg('Deleted ✓'); await load()
   }
@@ -150,7 +164,12 @@ export default function AdminPage() {
               <span className="flex items-center gap-1 text-[11px] text-brand font-medium"><ShieldCheck className="w-3 h-3" /> {email}</span>
             </div>
           </div>
-          <Link href="/" className="flex items-center gap-2 text-sm font-semibold text-brand hover:underline"><ArrowLeft className="w-4 h-4" /> Dashboard</Link>
+          <div className="flex items-center gap-2">
+            <button onClick={toggleTheme} aria-label="Theme" className="p-2.5 rounded-full border border-line bg-card hover:border-brand transition">
+              {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-muted" />}
+            </button>
+            <Link href="/" className="flex items-center gap-2 text-sm font-semibold text-brand hover:underline"><ArrowLeft className="w-4 h-4" /> Dashboard</Link>
+          </div>
         </div>
       </header>
 
@@ -178,16 +197,16 @@ export default function AdminPage() {
             </div>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[760px] text-sm">
               <thead><tr className="text-left text-muted text-xs border-b border-line">
                 <th className="py-2 pr-3">Email</th><th className="py-2 pr-3">Mobile</th><th className="py-2 pr-3">Joined</th><th className="py-2 pr-3">Last login</th><th className="py-2 pr-3">Verified</th><th className="py-2 pr-3">Tx</th><th className="py-2 pr-3">Balance</th><th className="py-2">Action</th>
               </tr></thead>
               <tbody>{shownUsers.map((u) => (
                 <tr key={u.id} className="border-b border-line/60">
                   <td className="py-2 pr-3 font-medium">{u.email}</td>
-                  <td className="py-2 pr-3 text-muted">{u.phone ?? '—'}</td>
+                  <td className="py-2 pr-3 text-muted">{u.phone ? u.phone.replace(/^\+88/, '') : '—'}</td>
                   <td className="py-2 pr-3 text-muted">{u.created_at?.slice(0, 10)}</td>
-                  <td className="py-2 pr-3 text-muted">{u.last_sign_in_at?.slice(0, 10) ?? '—'}</td>
+                  <td className="py-2 pr-3 text-muted whitespace-nowrap">{u.last_sign_in_at ? u.last_sign_in_at.slice(0, 16).replace('T', ' ') : '—'}</td>
                   <td className="py-2 pr-3">{u.email_confirmed ? '✓' : '—'}</td>
                   <td className="py-2 pr-3 text-muted">{txCount(u.id)}</td>
                   <td className="py-2 pr-3 font-semibold">{fmt(userBalance(u.id))}</td>
@@ -195,7 +214,7 @@ export default function AdminPage() {
                     <button onClick={() => setQuery(u.email)} className="text-brand font-semibold mr-3">View tx</button>
                     <button onClick={() => sendReset(u)} className="text-muted font-semibold mr-3">Reset pw</button>
                     {u.email.toLowerCase() !== email.toLowerCase() && (
-                      <button onClick={() => deleteUser(u)} className="text-danger font-semibold">Delete</button>
+                      <button onClick={() => { setConfirmUser(u); setConfirmStep(1) }} className="text-danger font-semibold">Delete</button>
                     )}
                   </td>
                 </tr>))}
@@ -214,7 +233,7 @@ export default function AdminPage() {
             </div>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[760px] text-sm">
               <thead><tr className="text-left text-muted text-xs border-b border-line">
                 <th className="py-2 pr-3">User</th><th className="py-2 pr-3">Date</th><th className="py-2 pr-3">Type</th>
                 <th className="py-2 pr-3">Description</th><th className="py-2 pr-3">Method</th><th className="py-2 pr-3">Amount</th><th className="py-2">Action</th>
@@ -230,7 +249,7 @@ export default function AdminPage() {
                   <td className="py-2">
                     <div className="flex gap-1">
                       <button onClick={() => setEdit({ ...t })} aria-label="Edit" className="p-2 rounded-lg hover:bg-card-2 text-muted hover:text-brand"><Pencil className="w-4 h-4" /></button>
-                      <button onClick={() => remove(t)} aria-label="Delete" className="p-2 rounded-lg hover:bg-danger-soft text-muted hover:text-danger"><Trash2 className="w-4 h-4" /></button>
+                      <button onClick={() => setConfirmTx(t)} aria-label="Delete" className="p-2 rounded-lg hover:bg-danger-soft text-muted hover:text-danger"><Trash2 className="w-4 h-4" /></button>
                     </div>
                   </td>
                 </tr>))}
@@ -240,6 +259,34 @@ export default function AdminPage() {
         </section>
       </main>
 
+      {confirmTx && (
+        <div className="fixed inset-0 z-40 bg-black/50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-xs bg-card border border-line rounded-3xl p-6 text-center space-y-2">
+            <div className="h-12 w-12 rounded-full bg-danger-soft text-danger flex items-center justify-center mx-auto"><Trash2 className="w-6 h-6" /></div>
+            <h3 className="font-bold">Delete this transaction?</h3>
+            <p className="text-sm text-muted">{fmt(Number(confirmTx.amount))} · {confirmTx.description ?? confirmTx.type} · {userEmail(confirmTx.user_id)}</p>
+            <div className="flex gap-2 pt-3">
+              <button onClick={() => setConfirmTx(null)} className="flex-1 py-2.5 rounded-xl border border-line text-sm font-semibold text-muted">Cancel</button>
+              <button onClick={() => remove(confirmTx)} disabled={busy} className="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-sm font-semibold disabled:opacity-50">{busy ? 'Deleting…' : 'Delete'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {confirmUser && (
+        <div className="fixed inset-0 z-40 bg-black/50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-xs bg-card border border-line rounded-3xl p-6 text-center space-y-2">
+            <div className="h-12 w-12 rounded-full bg-danger-soft text-danger flex items-center justify-center mx-auto"><Trash2 className="w-6 h-6" /></div>
+            <h3 className="font-bold">{confirmStep === 1 ? 'Delete this account?' : 'Really sure?'}</h3>
+            <p className="text-sm text-muted">{confirmUser.email} — all their transactions will also be deleted. This cannot be undone.</p>
+            <div className="flex gap-2 pt-3">
+              <button onClick={() => { setConfirmUser(null); setConfirmStep(1) }} className="flex-1 py-2.5 rounded-xl border border-line text-sm font-semibold text-muted">Cancel</button>
+              {confirmStep === 1
+                ? <button onClick={() => setConfirmStep(2)} className="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-sm font-semibold">Continue</button>
+                : <button onClick={() => deleteUser(confirmUser)} disabled={busy} className="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-sm font-semibold disabled:opacity-50">{busy ? 'Deleting…' : 'Delete forever'}</button>}
+            </div>
+          </div>
+        </div>
+      )}
       {edit && (
         <div className="fixed inset-0 z-40 bg-black/50 flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-md bg-card rounded-3xl p-6 space-y-4">
