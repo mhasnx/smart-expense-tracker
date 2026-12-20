@@ -30,7 +30,7 @@ const T = {
     locked: (s: number) => `অনেকবার ভুল চেষ্টা। ${s} সেকেন্ড পর আবার চেষ্টা করুন।`,
     secure: 'ব্যাংক-গ্রেড এনক্রিপশন • শুধু আপনিই আপনার ডেটা দেখতে পারবেন',
     f1: 'এক ট্যাপে খরচ লিখুন', f2: 'চার্টে মাসিক বিশ্লেষণ', f3: 'AI সঞ্চয় পরামর্শ',
-    google: 'Google দিয়ে চালিয়ে যান', or: 'অথবা',
+    google: 'Google দিয়ে চালিয়ে যান', or: 'অথবা', googleSoon: 'Google লগইন শীঘ্রই আসছে',
     phone: 'মোবাইল নম্বর', phoneBad: 'সঠিক মোবাইল নম্বর দিন (যেমন: 01XXXXXXXXX)।',
   },
   en: {
@@ -47,7 +47,7 @@ const T = {
     locked: (s: number) => `Too many failed attempts. Try again in ${s}s.`,
     secure: 'Encrypted • Only you can see your data',
     f1: 'Log expenses in one tap', f2: 'Monthly charts', f3: 'AI saving tips',
-    google: 'Continue with Google', or: 'or',
+    google: 'Continue with Google', or: 'or', googleSoon: 'Google sign-in coming soon',
     phone: 'Mobile number', phoneBad: 'Enter a valid mobile number (e.g. 01XXXXXXXXX).',
   },
 }
@@ -170,8 +170,11 @@ export default function AuthPage() {
     }
   }
 
+  // Google provider must be enabled in Supabase first; until then the button
+  // stays disabled so users are never stranded on a raw provider error page.
+  const googleEnabled = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === 'true'
   const handleGoogle = async () => {
-    if (loading || googleLoading || isLocked) return
+    if (!googleEnabled || loading || googleLoading || isLocked) return
     setMessage(null)
     setIsError(false)
     setGoogleLoading(true)
@@ -350,7 +353,7 @@ export default function AuthPage() {
                 <button
                   type="button"
                   onClick={handleGoogle}
-                  disabled={loading || googleLoading || isLocked}
+                  disabled={!googleEnabled || loading || googleLoading || isLocked}
                   className="w-full bg-card hover:bg-card-2 text-ink border border-line rounded-xl py-3 font-semibold flex items-center justify-center gap-2.5 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {googleLoading ? (
@@ -363,7 +366,7 @@ export default function AuthPage() {
                       <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42A11.98 11.98 0 0 0 12 0 11.99 11.99 0 0 0 1.29 6.61l3.98 3.1C6.22 6.86 8.87 4.75 12 4.75z" />
                     </svg>
                   )}
-                  {t.google}
+                  {googleEnabled ? t.google : t.googleSoon}
                 </button>
               </>
             )}
