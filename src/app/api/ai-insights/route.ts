@@ -33,8 +33,10 @@ const safeNumber = (v: unknown) => {
 function fallbackInsight(
   income: number,
   expense: number,
-  breakdown: { category: string; amount: number }[]
+  breakdown: { category: string; amount: number }[],
+  lang: 'bn' | 'en' = 'bn'
 ) {
+  if (lang === 'en') return fallbackInsightEn(income, expense, breakdown)
   const balance = income - expense
   const top = [...breakdown].sort((a, b) => b.amount - a.amount)[0]
   const lines: string[] = []
@@ -54,6 +56,33 @@ function fallbackInsight(
   lines.push('• মাসের শুরুতে সঞ্চয়ের টাকাটা আলাদা করে রাখুন, খরচের পর যা বাঁচে তা নয়।')
   lines.push('• প্রতিদিনের ছোট খরচগুলো এই অ্যাপে লিখে রাখুন — মাস শেষে কোথায় টাকা যাচ্ছে তা পরিষ্কার দেখা যাবে।')
   lines.push('• বড় কেনাকাটার আগে ২৪ ঘণ্টা অপেক্ষা করুন, বেশিরভাগ সময় দেখবেন জিনিসটা আসলে দরকার ছিল না।')
+  return lines.join('\n')
+}
+
+function fallbackInsightEn(
+  income: number,
+  expense: number,
+  breakdown: { category: string; amount: number }[]
+) {
+  const balance = income - expense
+  const top = [...breakdown].sort((a, b) => b.amount - a.amount)[0]
+  const lines: string[] = []
+  if (income <= 0 && expense <= 0) {
+    lines.push('No income or expense added yet this month. Add this month\'s income and expenses first, then I can give you proper advice.')
+  } else if (balance > 0) {
+    const rate = income > 0 ? Math.round((balance / income) * 100) : 0
+    lines.push(`Good going! You have ৳${balance.toLocaleString('en-IN')} left this month${rate > 0 ? `, saving about ${rate}% of your income` : ''}.`)
+  } else if (balance === 0) {
+    lines.push('Income and expense are equal this month. Cut one small expense and saving begins.')
+  } else {
+    lines.push(`Careful — expenses are ৳${Math.abs(balance).toLocaleString('en-IN')} more than income this month. Cut unnecessary spending now.`)
+  }
+  if (top && top.amount > 0) {
+    lines.push(`• Biggest spending is ${top.category} (৳${top.amount.toLocaleString('en-IN')}) — cutting it by 10% saves real money every month.`)
+  }
+  lines.push('• Set savings aside at the start of the month, not from whatever is left.')
+  lines.push('• Log small daily expenses in this app — at month end you will see exactly where the money went.')
+  lines.push('• Wait 24 hours before a big purchase; most of the time you will find you did not need it.')
   return lines.join('\n')
 }
 
@@ -101,6 +130,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
   }
 
+  const lang: 'bn' | 'en' = body.lang === 'en' ? 'en' : 'bn'
   const income = safeNumber(body.income)
   const expense = safeNumber(body.expense)
   const balance = income - expense
@@ -118,7 +148,7 @@ export async function POST(req: Request) {
   const apiKey = rawKey.trim().replace(/^["']|["']$/g, '')
   if (!apiKey) {
     await supabase.from('ai_usage').insert({ user_id: user.id })
-    return NextResponse.json({ insight: fallbackInsight(income, expense, breakdown) })
+    return NextResponse.json({ insight: fallbackInsight(income, expense, breakdown, lang) })
   }
 
   const promptText = `
@@ -129,7 +159,7 @@ Monthly report (numbers only, in BDT):
 - Remaining Balance: ${balance}
 - Expense by category: ${JSON.stringify(breakdown)}
 
-Write concise advice in clean, natural Bengali (বাংলা):
+${lang === 'en' ? 'Write concise advice in clean, simple English:' : 'Write concise advice in clean, natural Bengali (বাংলা):'}
 1. A warm 1-line feedback on their current financial health.
 2. 3 short actionable bullet tips on how to save more money and spend wisely in Bangladesh.
 Keep it simple, short and motivating. Do not use markdown headings.
@@ -153,7 +183,7 @@ Keep it simple, short and motivating. Do not use markdown headings.
             contents: [{ parts: [{ text: promptText }] }],
             generationConfig: { maxOutputTokens: 600, temperature: 0.7 },
           }),
-          signal: AbortSignal.timeout(20_000),
+          signal: AbortSignal.timeout(8_000),
         }
       )
       const data = await res.json()
@@ -169,7 +199,7 @@ Keep it simple, short and motivating. Do not use markdown headings.
   }
 
   if (!insight) {
-    insight = fallbackInsight(income, expense, breakdown)
+    insight = fallbackInsight(income, expense, breakdown, lang)
   }
 
   // Record usage (ignored if table not created yet)
