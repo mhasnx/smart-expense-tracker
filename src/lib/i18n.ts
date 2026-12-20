@@ -33,6 +33,8 @@ export const TRANSLATIONS = {
     zakatNote: 'নিসাব সীমা বর্তমান রূপা/সোনার দাম অনুযায়ী পরিবর্তন করুন। বিস্তারিত জানতে আলেমের পরামর্শ নিন।',
     shortcuts: 'শর্টকাট: N = নতুন খরচ, I = নতুন আয়, Z = যাকাত',
     home: 'হোম', insights: 'পরামর্শ',
+    modalEditExpense: 'খরচ সম্পাদনা', modalEditIncome: 'আয় সম্পাদনা', updated: 'লেনদেন আপডেট হয়েছে ✓',
+    mobileMenu: 'মোবাইল নম্বর', mobileTitle: 'মোবাইল নম্বর যোগ/পরিবর্তন', mobileSub: 'অ্যাডমিন প্যানেলে যোগাযোগের জন্য দেখা যাবে।', mobileBad: 'সঠিক মোবাইল নম্বর দিন (যেমন: 01XXXXXXXXX)।', mobileSaved: 'মোবাইল নম্বর সংরক্ষিত হয়েছে ✓',
   },
   en: {
     appTitle: 'Amar Hisab', secureShort: 'Secure',
@@ -66,6 +68,8 @@ export const TRANSLATIONS = {
     zakatNote: 'Update the nisab to the current silver/gold price. Consult a scholar for details.',
     shortcuts: 'Shortcuts: N = new expense, I = new income, Z = zakat',
     home: 'Home', insights: 'Insights',
+    modalEditExpense: 'Edit expense', modalEditIncome: 'Edit income', updated: 'Transaction updated ✓',
+    mobileMenu: 'Mobile number', mobileTitle: 'Add / change mobile number', mobileSub: 'Shown in the admin panel for contact.', mobileBad: 'Enter a valid mobile number (e.g. 01XXXXXXXXX).', mobileSaved: 'Mobile number saved ✓',
   },
 }
 
